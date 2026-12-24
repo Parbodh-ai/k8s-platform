@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Incident Board</title>
+<style>
+body{font-family:system-ui,Segoe UI,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;background:#f6f7f9;color:#1f2328}
+h1{margin-bottom:4px}.sub{color:#666;margin-top:0}
+form{display:flex;gap:8px;margin:20px 0}input{flex:1;padding:10px}select,button{padding:10px}
+button{background:#1f6feb;color:#fff;border:0;border-radius:6px;cursor:pointer}
+table{width:100%;border-collapse:collapse;background:#fff}th,td{padding:10px;border-bottom:1px solid #eee;text-align:left}
+.high{color:#c62828;font-weight:600}.medium{color:#ef6c00}.low{color:#2e7d32}
+#msg{min-height:20px;color:#c62828}footer{margin-top:16px;color:#888;font-size:13px}
+</style>
+</head>
+<body>
+<h1>Incident Board</h1>
+<p class="sub">Report and track IT incidents</p>
+<form id="f">
+  <input id="title" placeholder="What is broken?" required maxlength="200">
+  <select id="sev"><option>low</option><option selected>medium</option><option>high</option></select>
+  <button>Report</button>
+</form>
+<div id="msg"></div>
+<table>
+  <thead><tr><th>#</th><th>Title</th><th>Severity</th><th>Reported</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<footer>Answered by API pod: <span id="pod">-</span></footer>
+<script>
+async function load(){
+  try{
+    const r = await fetch('/api/incidents');
+    if(!r.ok) throw new Error('API returned '+r.status);
+    const d = await r.json();
+    document.getElementById('pod').textContent = d.pod;
+    const tb = document.getElementById('rows'); tb.innerHTML = '';
+    for (const i of d.incidents){
+      const tr = document.createElement('tr');
+      const cells = [[i.id,''],[i.title,''],[i.severity,i.severity],[new Date(i.created_at).toLocaleString(),'']];
+      for (const [v,c] of cells){
+        const td = document.createElement('td');
+        td.textContent = v;            // textContent, not innerHTML: blocks script injection (XSS)
+        if (c) td.className = c;
+        tr.appendChild(td);
+      }
+      tb.appendChild(tr);
+    }
+    document.getElementById('msg').textContent = '';
+  }catch(e){
+    document.getElementById('msg').textContent = 'Could not load incidents: '+e.message;
+  }
+}
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const r = await fetch('/api/incidents', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({title:document.getElementById('title').value, severity:document.getElementById('sev').value})
+  });
+  if(!r.ok){ document.getElementById('msg').textContent = 'Could not save (status '+r.status+')'; return; }
+  document.getElementById('title').value = '';
+  load();
+});
+load(); setInterval(load, 5000);
+</script>
+</body>
+</html>
