@@ -1,0 +1,33 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: loadtest
+  namespace: incident
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 600   # clean itself up 10 min after finishing
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: load
+          image: incident-api:v2      # reuse our image: already on the nodes, no download
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-c"]
+          args:
+            - |
+              import threading, time, urllib.request
+              URL = "http://incident-api/api/incidents"
+              END = time.time() + 240          # 4 minutes
+              count = [0]
+              def worker():
+                  while time.time() < END:
+                      try:
+                          urllib.request.urlopen(URL, timeout=5).read()
+                          count[0] += 1
+                      except Exception:
+                          pass
+              threads = [threading.Thread(target=worker) for _ in range(30)]
+              for t in threads: t.start()
+              for t in threads: t.join()
+              print("requests sent:", count[0])
