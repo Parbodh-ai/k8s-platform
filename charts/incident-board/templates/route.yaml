@@ -1,13 +1,16 @@
+{{- if .Values.gateway.enabled }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: incident
-  namespace: incident
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ib.labels" . | nindent 4 }}
 spec:
   parentRefs:
-    - name: web-gateway
-      namespace: traefik
-      sectionName: web
+    - name: {{ .Values.gateway.name }}
+      namespace: {{ .Values.gateway.namespace }}
+      sectionName: {{ .Values.gateway.sectionName }}
   rules:
     - matches:
         - path: { type: PathPrefix, value: /api }
@@ -19,3 +22,4 @@ spec:
       backendRefs:
         - name: incident-web
           port: 80
+{{- end }}

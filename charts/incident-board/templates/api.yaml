@@ -2,9 +2,11 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: incident-api
-  namespace: incident
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ib.labels" . | nindent 4 }}
 spec:
-  replicas: 3
+  replicas: {{ .Values.api.replicas }}
   selector:
     matchLabels:
       app: incident-api
@@ -12,10 +14,13 @@ spec:
     metadata:
       labels:
         app: incident-api
+      annotations:
+        # if the ConfigMap changes, this hash changes, so pods restart and pick up new settings
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
       containers:
         - name: api
-          image: incident-api:v2
+          image: "{{ .Values.api.image }}:{{ .Values.api.tag }}"
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
@@ -23,7 +28,7 @@ spec:
             - configMapRef: { name: db-config }
           env:
             - name: DB_PASSWORD
-              valueFrom: { secretKeyRef: { name: db-secret, key: DB_PASSWORD } }
+              valueFrom: { secretKeyRef: { name: {{ .Values.db.existingSecret }}, key: DB_PASSWORD } }
           readinessProbe:
             httpGet: { path: /readyz, port: 8000 }
             periodSeconds: 5
@@ -32,14 +37,15 @@ spec:
             initialDelaySeconds: 10
             periodSeconds: 10
           resources:
-            requests: { cpu: 50m, memory: 64Mi }
-            limits:   { cpu: 300m, memory: 256Mi }
+            {{- toYaml .Values.api.resources | nindent 12 }}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: incident-api
-  namespace: incident
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ib.labels" . | nindent 4 }}
 spec:
   selector:
     app: incident-api
