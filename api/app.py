@@ -3,8 +3,8 @@
 import os
 import socket
 
-import psycopg
 from fastapi import FastAPI, HTTPException
+from psycopg_pool import ConnectionPool
 from pydantic import BaseModel
 
 DSN = (
@@ -15,6 +15,10 @@ DSN = (
     "connect_timeout=3"
 )
 POD = socket.gethostname()  # shows WHICH pod answered = proof of load balancing
+
+# v3: keep up to 10 connections open and REUSE them, instead of opening a new one per request.
+# 8 pods x 10 = 80 connections max, safely under Postgres' default limit of 100.
+pool = ConnectionPool(DSN, min_size=1, max_size=10, open=True)
 
 SCHEMA = """CREATE TABLE IF NOT EXISTS incidents (
     id SERIAL PRIMARY KEY,
@@ -31,7 +35,8 @@ class IncidentIn(BaseModel):
 
 
 def db():
-    return psycopg.connect(DSN)
+    # borrow a connection from the pool; it goes back to the pool after the "with" block
+    return pool.connection(timeout=5)
 
 
 @app.get("/healthz")
@@ -42,9 +47,7 @@ def healthz():
 
 @app.get("/readyz")
 def readyz():
-    # readiness: DB reachable AND schema present.
-    # CREATE TABLE IF NOT EXISTS is idempotent, so retrying every 5s is safe.
-    # fixes v1 bug: table creation ran once at startup, failed if DB was late, never retried.
+    # readiness: DB reachable AND schema present (idempotent, safe to repeat)
     try:
         with db() as conn:
             conn.execute(SCHEMA)
