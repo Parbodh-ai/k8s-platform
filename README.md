@@ -1,4 +1,4 @@
-# Kubernetes Platform: Incident Board (GitOps, Autoscaling, Observability)
+﻿# Kubernetes Platform: Incident Board (GitOps, Autoscaling, Observability)
 
 A production-style Kubernetes platform built from scratch on a local **kind** cluster: a 3-tier app
 (nginx web, FastAPI API, Postgres) deployed with **Helm**, delivered by **ArgoCD (GitOps)**, exposed via the
@@ -17,7 +17,7 @@ A production-style Kubernetes platform built from scratch on a local **kind** cl
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
   user[Browser] -->|localhost:8090| gw[Traefik<br/>Gateway API]
   gw -->|"/api (host: localhost)"| api[incident-api<br/>FastAPI, 2-8 pods]
   gw -->|"/ (host: localhost)"| web[incident-web<br/>nginx, 3 pods]
@@ -108,3 +108,4 @@ kubectl apply -f argocd/incident-board.yaml
 - TLS on the Gateway, NetworkPolicies, Pod Security Standards
 - Proper load testing with latency percentiles (k6)
 - Deploy the same chart to a managed cluster (EKS/AKS)
+
