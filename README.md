@@ -1,4 +1,4 @@
-﻿# Kubernetes Platform: Incident Board (GitOps, Autoscaling, Observability)
+# Kubernetes Platform: Incident Board (GitOps, Autoscaling, Observability)
 
 A production-style Kubernetes platform built from scratch on a local **kind** cluster: a 3-tier app
 (nginx web, FastAPI API, Postgres) deployed with **Helm**, delivered by **ArgoCD (GitOps)**, exposed via the
@@ -14,15 +14,33 @@ A production-style Kubernetes platform built from scratch on a local **kind** cl
 | **GitOps with self-heal** | Manual `kubectl scale` drift reverted by ArgoCD within seconds; deploys happen only via `git push` |
 | **Data survives pod loss and full reinstall** | Postgres StatefulSet + PersistentVolumeClaim |
 
+## Screenshots
+
+**The app, served through the Gateway at `localhost:8090`**
+
+![Incident Board app](docs/images/app.png)
+
+**GitOps: ArgoCD resource tree (21 resources, all Synced and Healthy)**
+
+![ArgoCD resource tree](docs/images/argocd.png)
+
+**Autoscaling under load: HPA scales the API 2 -> 6 -> 8 pods within ~30 seconds**
+
+![HPA scaling](docs/images/hpa-scaling.png)
+
+**Grafana during the load test: CPU spike spread across the API pods**
+
+![Grafana during load test](docs/images/grafana-load.png)
+
 ## Architecture
 
 ```mermaid
 flowchart TB
   user[Browser] -->|localhost:8090| gw[Traefik<br/>Gateway API]
-  gw -->|"/api (host: localhost)"| api[incident-api<br/>FastAPI, 2-8 pods]
-  gw -->|"/ (host: localhost)"| web[incident-web<br/>nginx, 3 pods]
+  gw -->|"/api (host: localhost)"| api[incident-api<br/>FastAPI<br/>2-8 pods]
+  gw -->|"/ (host: localhost)"| web[incident-web<br/>nginx<br/>3 pods]
   gw -->|grafana.localhost| graf[Grafana]
-  api -->|connection pool| pg[(Postgres<br/>StatefulSet + PVC)]
+  api -->|connection pool| pg[(Postgres<br/>StatefulSet<br/>+ PVC)]
   hpa[HPA] -->|scales| api
   ms[metrics-server] -.->|CPU| hpa
   prom[Prometheus] -.->|scrapes| api
@@ -108,4 +126,3 @@ kubectl apply -f argocd/incident-board.yaml
 - TLS on the Gateway, NetworkPolicies, Pod Security Standards
 - Proper load testing with latency percentiles (k6)
 - Deploy the same chart to a managed cluster (EKS/AKS)
-
