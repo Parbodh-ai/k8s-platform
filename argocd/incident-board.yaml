@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: incident-board
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Parbodh-ai/k8s-platform.git
+    targetRevision: main
+    path: charts/incident-board
+    helm:
+      releaseName: ib
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: incident
+  syncPolicy:
+    automated:
+      prune: true      # delete things that were removed from Git
+      selfHeal: true   # undo manual changes made directly in the cluster
