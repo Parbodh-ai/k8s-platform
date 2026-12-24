@@ -6,7 +6,9 @@ metadata:
   labels:
     {{- include "ib.labels" . | nindent 4 }}
 spec:
+  {{- if not .Values.api.autoscaling.enabled }}
   replicas: {{ .Values.api.replicas }}
+  {{- end }}
   selector:
     matchLabels:
       app: incident-api
@@ -52,3 +54,4 @@ spec:
   ports:
     - port: 80
       targetPort: 8000
+

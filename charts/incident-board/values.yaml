@@ -2,7 +2,12 @@
 api:
   image: incident-api
   tag: v2
-  replicas: 3
+  replicas: 3              # used only when autoscaling is disabled
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 8
+    targetCPU: 50          # % of the CPU *request* (50m) -> adds pods above ~25m per pod
   resources:
     requests: { cpu: 50m, memory: 64Mi }
     limits:   { cpu: 300m, memory: 256Mi }
