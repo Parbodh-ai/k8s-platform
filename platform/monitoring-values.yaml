@@ -1,0 +1,26 @@
+# kube-prometheus-stack on a local kind cluster
+
+# On kind these components only listen on 127.0.0.1 inside the node,
+# so Prometheus can't reach them -> they'd show as DOWN and fire false alerts.
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    retention: 2d                                   # keep 2 days of data (laptop-sized)
+    serviceMonitorSelectorNilUsesHelmValues: false  # also scrape ServiceMonitors from other apps (our API later)
+    podMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 100m, memory: 400Mi }
+
+grafana:
+  admin:
+    existingSecret: grafana-admin   # password comes from the Secret, not from Git
+    userKey: admin-user
+    passwordKey: admin-password

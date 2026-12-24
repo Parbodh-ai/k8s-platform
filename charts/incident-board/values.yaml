@@ -30,3 +30,5 @@ gateway:
   name: web-gateway
   namespace: traefik
   sectionName: web
+  hostnames:
+    - localhost
