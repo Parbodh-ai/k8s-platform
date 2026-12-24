@@ -1,0 +1,25 @@
+# Traefik as the Gateway API implementation for the kind cluster
+providers:
+  kubernetesGateway:
+    enabled: true        # read Gateway / HTTPRoute objects
+  kubernetesIngress:
+    enabled: false       # we use Gateway API, not old Ingress
+
+gateway:
+  name: web-gateway
+  listeners:
+    web:
+      namespacePolicy:
+        from: All        # allow routes from other namespaces (our app lives in "incident")
+
+ports:
+  web:
+    hostPort: 80         # node port 80 -> kind maps it to localhost:8090 on Windows
+
+nodeSelector:
+  ingress-ready: "true"  # run on the control-plane node, the one with the port mapping
+
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
