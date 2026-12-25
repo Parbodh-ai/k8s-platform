@@ -14,7 +14,7 @@ api:
 
 web:
   image: incident-web
-  tag: v3
+  tag: v99
   replicas: 3
   resources:
     requests: { cpu: 20m, memory: 32Mi }
@@ -37,6 +37,7 @@ gateway:
   sectionName: web
   hostnames:
     - localhost
+
 
 
 
