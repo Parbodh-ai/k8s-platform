@@ -1,4 +1,4 @@
-# oncall-agent - session 4: + fix proposals as GitHub PRs (pr.py). session 3: + diagnosis (brain.py). session 2: on every FIRING alert, collect read-only evidence
+# oncall-agent - session 5: robust evidence (exporter pod labels, event ages, unhealthy pods). session 4: + fix proposals as GitHub PRs (pr.py). session 3: + diagnosis (brain.py). session 2: on every FIRING alert, collect read-only evidence
 # (Kubernetes + Prometheus), redact anything secret-looking, and keep the bundle.
 import json
 import logging
@@ -108,13 +108,36 @@ def deployment_of_pod(ns, pod):
     return deployment_summary(apps.read_namespaced_deployment(dep_ref.name, ns))
 
 
+def _age(ts):
+    # "how long ago" - so old events are not mistaken for the current state
+    if not ts:
+        return None
+    secs = int((datetime.now(timezone.utc) - ts).total_seconds())
+    return f"{secs // 60}m ago" if secs >= 60 else f"{secs}s ago"
+
+
+def _seen(e):
+    return e.last_timestamp or e.event_time or e.metadata.creation_timestamp
+
+
 def events_for(ns, kind, name, limit=10):
     ev = core.list_namespaced_event(ns, field_selector=f"involvedObject.kind={kind},involvedObject.name={name}")
-    items = sorted(ev.items, key=lambda e: e.last_timestamp or e.metadata.creation_timestamp, reverse=True)
+    items = sorted(ev.items, key=_seen, reverse=True)
     return [
-        {"type": e.type, "reason": e.reason, "count": e.count, "message": redact(e.message)}
+        {"type": e.type, "reason": e.reason, "count": e.count, "last_seen": _age(_seen(e)), "message": redact(e.message)}
         for e in items[:limit]
     ]
+
+
+def unhealthy_pods(ns, match_labels, limit=3):
+    # for object-level alerts (e.g. a Deployment): which of its pods are not ready, and why
+    selector = ",".join(f"{k}={v}" for k, v in (match_labels or {}).items())
+    pods = core.list_namespaced_pod(ns, label_selector=selector).items
+    bad = [
+        p for p in pods
+        if p.status.phase != "Running" or not all(cs.ready for cs in (p.status.container_statuses or []))
+    ]
+    return [pod_facts(ns, p.metadata.name)[0] for p in bad[:limit]]
 
 
 def recent_logs(ns, pod_name, container):
@@ -147,9 +170,9 @@ def build_evidence(alert):
         "errors": [],
     }
     facts = bundle["facts"]
-    try:
-        if labels.get("pod"):
-            pod_name = labels["pod"]
+    pod_name = labels.get("pod")
+    if pod_name:
+        try:
             facts["pod"], pod = pod_facts(ns, pod_name)
             facts["deployment"] = deployment_of_pod(ns, pod)
             sts_ref = next((o for o in pod.metadata.owner_references or [] if o.kind == "StatefulSet"), None)
@@ -164,28 +187,36 @@ def build_evidence(alert):
                 "restarts_15m": prom(f'sum(increase(kube_pod_container_status_restarts_total{{namespace="{ns}",pod="{pod_name}"}}[15m]))'),
                 "cpu_cores_5m": prom(f'sum(rate(container_cpu_usage_seconds_total{{namespace="{ns}",pod="{pod_name}",container!=""}}[5m]))'),
             }
-        elif labels.get("deployment"):
-            facts["deployment"] = deployment_summary(apps.read_namespaced_deployment(labels["deployment"], ns))
-            facts["events"] = events_for(ns, "Deployment", labels["deployment"])
-        elif labels.get("statefulset"):
-            s = apps.read_namespaced_stateful_set(labels["statefulset"], ns)
-            facts["statefulset"] = {"name": s.metadata.name, "desired": s.spec.replicas, "ready": s.status.ready_replicas or 0}
-            facts["events"] = events_for(ns, "StatefulSet", labels["statefulset"])
-        elif labels.get("horizontalpodautoscaler"):
-            h = autoscaling.read_namespaced_horizontal_pod_autoscaler(labels["horizontalpodautoscaler"], ns)
-            facts["hpa"] = {
-                "name": h.metadata.name,
-                "min": h.spec.min_replicas,
-                "max": h.spec.max_replicas,
-                "current": h.status.current_replicas,
-                "desired": h.status.desired_replicas,
-            }
+        except ApiException as err:
+            # e.g. the "pod" label belongs to the exporter (kube-state-metrics), not to the app
+            bundle["errors"].append(f"pod {pod_name}: kubernetes API {err.status} {err.reason} - using object-level evidence")
+            facts.pop("pod", None)
+    try:
+        if "pod" not in facts:
+            if labels.get("deployment"):
+                d = apps.read_namespaced_deployment(labels["deployment"], ns)
+                facts["deployment"] = deployment_summary(d)
+                facts["unhealthy_pods"] = unhealthy_pods(ns, d.spec.selector.match_labels)
+                facts["events"] = events_for(ns, "Deployment", labels["deployment"])
+            elif labels.get("statefulset"):
+                s = apps.read_namespaced_stateful_set(labels["statefulset"], ns)
+                facts["statefulset"] = {"name": s.metadata.name, "desired": s.spec.replicas, "ready": s.status.ready_replicas or 0}
+                facts["unhealthy_pods"] = unhealthy_pods(ns, s.spec.selector.match_labels)
+                facts["events"] = events_for(ns, "StatefulSet", labels["statefulset"])
+            elif labels.get("horizontalpodautoscaler"):
+                h = autoscaling.read_namespaced_horizontal_pod_autoscaler(labels["horizontalpodautoscaler"], ns)
+                facts["hpa"] = {
+                    "name": h.metadata.name,
+                    "min": h.spec.min_replicas,
+                    "max": h.spec.max_replicas,
+                    "current": h.status.current_replicas,
+                    "desired": h.status.desired_replicas,
+                }
         if ns:
             facts["namespace_cpu_cores_5m"] = prom(
                 f'sum by (pod) (rate(container_cpu_usage_seconds_total{{namespace="{ns}",container!=""}}[5m]))'
             )
     except ApiException as err:
-        # e.g. 404 if the pod is already gone, 403 if RBAC (correctly) refuses something
         bundle["errors"].append(f"kubernetes API {err.status}: {err.reason}")
     return bundle
 
