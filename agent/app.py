@@ -1,4 +1,4 @@
-# oncall-agent - session 3: + diagnosis (brain.py). session 2: on every FIRING alert, collect read-only evidence
+# oncall-agent - session 4: + fix proposals as GitHub PRs (pr.py). session 3: + diagnosis (brain.py). session 2: on every FIRING alert, collect read-only evidence
 # (Kubernetes + Prometheus), redact anything secret-looking, and keep the bundle.
 import json
 import logging
@@ -14,6 +14,7 @@ from kubernetes import client, config
 from kubernetes.client.exceptions import ApiException
 
 from brain import diagnose
+from pr import propose
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("oncall-agent")
@@ -197,6 +198,9 @@ def collect(alert):
         "DIAGNOSIS [%s] action=%s target=%s confidence=%s - %s",
         d.get("backend"), d["action"]["type"], d["action"].get("target"), d.get("confidence"), d.get("root_cause"),
     )
+    if d["action"]["type"] != "none":
+        bundle["proposal"] = p = propose(bundle, d, redact)
+        log.info("PROPOSAL %s - %s", p.get("status"), p.get("url") or p.get("reason"))
     EVIDENCE.appendleft(bundle)
 
 

@@ -21,15 +21,20 @@ spec:
       serviceAccountName: oncall-agent      # the read-only identity from rbac.yaml
       containers:
         - name: agent
-          image: oncall-agent:v3
+          image: oncall-agent:v4
           imagePullPolicy: IfNotPresent
           envFrom:
             - secretRef: { name: bedrock-creds }   # AWS key, injected from the Secret
+            - secretRef: { name: github-token }    # GitHub token, only for opening PRs
           env:
             - name: LLM_BACKEND
               value: bedrock
             - name: BEDROCK_MODEL_ID
               value: au.anthropic.claude-haiku-4-5-20251001-v1:0
+            - name: PR_ENABLED
+              value: "true"                   # kill switch: set to "false" to stop opening PRs
+            - name: GITHUB_REPO
+              value: Parbodh-ai/k8s-platform
             - name: AWS_REGION
               value: ap-southeast-2
             - name: PROM_URL
