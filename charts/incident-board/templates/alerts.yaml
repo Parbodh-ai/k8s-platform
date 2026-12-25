@@ -9,6 +9,8 @@ metadata:
 spec:
   groups:
     - name: incident-board
+      # every rule aggregates with "max by (...)" so ONLY meaningful labels reach the agent.
+      # without it, kube-state-metrics' own pod name leaked into the alert as "pod" (agent got a 404).
       rules:
         - alert: PodImagePullFailing
           expr: max by (namespace, pod, container) (kube_pod_container_status_waiting_reason{namespace="{{ .Release.Namespace }}", reason=~"ErrImagePull|ImagePullBackOff"}) > 0
@@ -25,21 +27,21 @@ spec:
           annotations:
             summary: "Pod {{`{{ $labels.pod }}`}} keeps restarting"
         - alert: DeploymentReplicasUnavailable
-          expr: kube_deployment_status_replicas_unavailable{namespace="{{ .Release.Namespace }}"} > 0
+          expr: max by (namespace, deployment) (kube_deployment_status_replicas_unavailable{namespace="{{ .Release.Namespace }}"}) > 0
           for: 2m
           labels:
             severity: warning
           annotations:
             summary: "Deployment {{`{{ $labels.deployment }}`}} has unavailable pods"
         - alert: PostgresNotReady
-          expr: kube_statefulset_status_replicas_ready{namespace="{{ .Release.Namespace }}", statefulset="postgres"} < 1
+          expr: max by (namespace, statefulset) (kube_statefulset_status_replicas_ready{namespace="{{ .Release.Namespace }}", statefulset="postgres"}) < 1
           for: 1m
           labels:
             severity: critical
           annotations:
             summary: "Postgres has no ready pod"
         - alert: ApiAtMaxReplicas
-          expr: kube_horizontalpodautoscaler_status_current_replicas{namespace="{{ .Release.Namespace }}"} >= kube_horizontalpodautoscaler_spec_max_replicas{namespace="{{ .Release.Namespace }}"}
+          expr: max by (namespace, horizontalpodautoscaler) (kube_horizontalpodautoscaler_status_current_replicas{namespace="{{ .Release.Namespace }}"}) >= max by (namespace, horizontalpodautoscaler) (kube_horizontalpodautoscaler_spec_max_replicas{namespace="{{ .Release.Namespace }}"})
           for: 2m
           labels:
             severity: warning
