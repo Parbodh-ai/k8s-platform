@@ -1,0 +1,27 @@
+# Test scenario: an app that crash-loops because of a config error.
+# Expected agent result: action=none (a human must fix the config). No PR.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crashy
+  namespace: incident
+  labels:
+    app: crashy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: crashy
+  template:
+    metadata:
+      labels:
+        app: crashy
+    spec:
+      containers:
+        - name: crashy
+          image: incident-api:v4
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-c", "import sys; print('FATAL: required setting PAYMENTS_URL is not set - refusing to start', flush=True); sys.exit(1)"]
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { cpu: 100m, memory: 64Mi }

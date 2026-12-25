@@ -1,9 +1,10 @@
-# oncall-agent - session 5: robust evidence (exporter pod labels, event ages, unhealthy pods). session 4: + fix proposals as GitHub PRs (pr.py). session 3: + diagnosis (brain.py). session 2: on every FIRING alert, collect read-only evidence
+# oncall-agent - session 5b: skip repeat notifications of the same alert. session 5: robust evidence (exporter pod labels, event ages, unhealthy pods). session 4: + fix proposals as GitHub PRs (pr.py). session 3: + diagnosis (brain.py). session 2: on every FIRING alert, collect read-only evidence
 # (Kubernetes + Prometheus), redact anything secret-looking, and keep the bundle.
 import json
 import logging
 import os
 import re
+import time
 import urllib.parse
 import urllib.request
 from collections import deque
@@ -30,6 +31,8 @@ autoscaling = client.AutoscalingV2Api()
 app = FastAPI(title="oncall-agent")
 RECENT = deque(maxlen=50)  # raw alerts, newest first
 EVIDENCE = deque(maxlen=20)  # evidence bundles, newest first
+INVESTIGATED = {}  # alert fingerprint -> when we last investigated it
+REPEAT_SECONDS = 30 * 60  # Alertmanager re-sends a firing group; don't re-diagnose (and re-pay) within 30 min
 
 # anything that looks like a credential is masked BEFORE it is stored (and later, before any LLM sees it)
 REDACTIONS = [
@@ -256,7 +259,13 @@ async def receive_alerts(request: Request, background: BackgroundTasks):
         }
         RECENT.appendleft(item)
         log.info("ALERT %s %s ns=%s - %s", item["status"], item["alertname"], item["namespace"], item["summary"])
-        if item["status"] == "firing":
+        fp = a.get("fingerprint") or f"{item['alertname']}|{sorted(labels.items())}"
+        if item["status"] != "firing":
+            INVESTIGATED.pop(fp, None)  # resolved: investigate again if it ever comes back
+        elif time.time() - INVESTIGATED.get(fp, 0) < REPEAT_SECONDS:
+            log.info("ALERT repeat %s - already investigated, skipping", item["alertname"])
+        else:
+            INVESTIGATED[fp] = time.time()
             background.add_task(collect, a)  # reply to Alertmanager fast; investigate in the background
     return {"received": len(alerts)}
 

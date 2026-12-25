@@ -40,6 +40,12 @@ Reply with ONLY one JSON object, no other text, with exactly these keys:
      "target": the deployment or HPA name from the bundle, or null for "none"
      "params": object ({{}} unless type is raise_hpa_max: {{"max_replicas": integer}})
      "reason": one sentence
+HOW TO CHOOSE THE ACTION:
+- "revert_last_change" reverts the LAST COMMIT to the Helm values file, which may be unrelated to this workload.
+  Use it ONLY when new pods cannot pull their image (ErrImagePull / ImagePullBackOff), i.e. the last rollout broke it.
+- A container that crashes (exit code, CrashLoopBackOff) with an application or config error in its logs
+  (missing setting, exception, bad config) is NOT fixed by a revert: use "none" and quote the log line in "evidence".
+- "raise_hpa_max" only when the HPA is at its maximum under real load.
 If you are not sure, use action type "none" and confidence "low"."""
 
 
@@ -146,6 +152,12 @@ def bedrock_diagnosis(bundle):
     return diagnosis
 
 
+def _waiting_reasons(bundle):
+    facts = bundle.get("facts", {})
+    pods = [facts.get("pod") or {}] + list(facts.get("unhealthy_pods") or [])
+    return {c.get("waiting_reason") for p in pods for c in p.get("containers", [])}
+
+
 def validate(d, bundle):
     """Return None if the LLM output is safe to use, otherwise a short reason it was rejected."""
     if not isinstance(d, dict):
@@ -161,6 +173,8 @@ def validate(d, bundle):
         return f"action {kind!r} is not on the allowlist"
     if kind != "none" and action.get("target") not in _known_targets(bundle):
         return f"target {action.get('target')!r} is not an object from this alert"
+    if kind == "revert_last_change" and not _waiting_reasons(bundle) & {"ErrImagePull", "ImagePullBackOff"}:
+        return "revert_last_change needs image-pull evidence (a crash or config error is not fixed by a revert)"
     if kind == "raise_hpa_max":
         new_max = (action.get("params") or {}).get("max_replicas")
         current = ((bundle.get("facts") or {}).get("hpa") or {}).get("max") or 0
