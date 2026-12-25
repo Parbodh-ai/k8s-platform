@@ -6,7 +6,7 @@ api:
   autoscaling:
     enabled: true
     minReplicas: 2
-    maxReplicas: 12
+    maxReplicas: 8
     targetCPU: 50          # % of the CPU *request* (50m) -> adds pods above ~25m per pod
   resources:
     requests: { cpu: 50m, memory: 64Mi }
