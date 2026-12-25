@@ -1,4 +1,4 @@
-# oncall-agent - session 3: + diagnosis (brain.py). session 2: on every FIRING alert, collect read-only evidence
+# oncall-agent - session 2: on every FIRING alert, collect read-only evidence
 # (Kubernetes + Prometheus), redact anything secret-looking, and keep the bundle.
 import json
 import logging
@@ -12,8 +12,6 @@ from datetime import datetime, timezone
 from fastapi import BackgroundTasks, FastAPI, Request
 from kubernetes import client, config
 from kubernetes.client.exceptions import ApiException
-
-from brain import diagnose
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("oncall-agent")
@@ -151,10 +149,6 @@ def build_evidence(alert):
             pod_name = labels["pod"]
             facts["pod"], pod = pod_facts(ns, pod_name)
             facts["deployment"] = deployment_of_pod(ns, pod)
-            sts_ref = next((o for o in pod.metadata.owner_references or [] if o.kind == "StatefulSet"), None)
-            if sts_ref:
-                s = apps.read_namespaced_stateful_set(sts_ref.name, ns)
-                facts["statefulset"] = {"name": s.metadata.name, "desired": s.spec.replicas, "ready": s.status.ready_replicas or 0}
             facts["events"] = events_for(ns, "Pod", pod_name)
             container = labels.get("container") or next((c["name"] for c in facts["pod"]["containers"]), None)
             if container:
@@ -191,13 +185,8 @@ def build_evidence(alert):
 
 def collect(alert):
     bundle = build_evidence(alert)
-    log.info("EVIDENCE collected for %s (errors: %d)", bundle["alert"]["name"], len(bundle["errors"]))
-    bundle["diagnosis"] = d = diagnose(bundle)
-    log.info(
-        "DIAGNOSIS [%s] action=%s target=%s confidence=%s - %s",
-        d.get("backend"), d["action"]["type"], d["action"].get("target"), d.get("confidence"), d.get("root_cause"),
-    )
     EVIDENCE.appendleft(bundle)
+    log.info("EVIDENCE collected for %s (errors: %d)", bundle["alert"]["name"], len(bundle["errors"]))
 
 
 # ---------- HTTP endpoints ----------
