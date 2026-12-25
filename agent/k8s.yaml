@@ -23,9 +23,15 @@ spec:
         - name: agent
           image: oncall-agent:v3
           imagePullPolicy: IfNotPresent
+          envFrom:
+            - secretRef: { name: bedrock-creds }   # AWS key, injected from the Secret
           env:
             - name: LLM_BACKEND
-              value: rules              # switch to bedrock once the quota is approved
+              value: bedrock
+            - name: BEDROCK_MODEL_ID
+              value: au.anthropic.claude-haiku-4-5-20251001-v1:0
+            - name: AWS_REGION
+              value: ap-southeast-2
             - name: PROM_URL
               value: http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090
           ports:
