@@ -18,10 +18,11 @@ REGION = os.environ.get("AWS_REGION", "ap-southeast-2")
 MAX_TOKENS = int(os.environ.get("LLM_MAX_TOKENS", "800"))  # cost guardrail per diagnosis
 MAX_EVIDENCE_CHARS = 12000  # cost guardrail: never send more than this to the LLM
 HPA_MAX_CEILING = 12  # safety guardrail: never propose more API pods than this
+HPA_MAX_STEP = 2  # safety guardrail: raise maxReplicas by at most this much per PR (small steps, then watch)
 
 ALLOWED_ACTIONS = {
     "revert_last_change": "open a PR that reverts the most recent change to the Helm chart values",
-    "raise_hpa_max": f"open a PR that raises api.autoscaling.maxReplicas (never above {HPA_MAX_CEILING})",
+    "raise_hpa_max": f"open a PR that raises api.autoscaling.maxReplicas by at most {HPA_MAX_STEP} (never above {HPA_MAX_CEILING})",
     "none": "no safe automatic fix; a human should investigate",
 }
 CONFIDENCE = ("low", "medium", "high")
@@ -112,7 +113,7 @@ def rules_diagnosis(bundle):
     if alert == "ApiAtMaxReplicas":
         hpa = facts.get("hpa") or {}
         current_max = hpa.get("max") or 0
-        new_max = min(current_max + 2, HPA_MAX_CEILING)
+        new_max = min(current_max + HPA_MAX_STEP, HPA_MAX_CEILING)
         if new_max > current_max:
             return _result(
                 "The API autoscaler is at its maximum, so it cannot add pods to handle more load.",
@@ -178,8 +179,9 @@ def validate(d, bundle):
     if kind == "raise_hpa_max":
         new_max = (action.get("params") or {}).get("max_replicas")
         current = ((bundle.get("facts") or {}).get("hpa") or {}).get("max") or 0
-        if not isinstance(new_max, int) or not current < new_max <= HPA_MAX_CEILING:
-            return f"max_replicas {new_max!r} outside the allowed range ({current}, {HPA_MAX_CEILING}]"
+        limit = min(current + HPA_MAX_STEP, HPA_MAX_CEILING)
+        if not isinstance(new_max, int) or not current < new_max <= limit:
+            return f"max_replicas {new_max!r} outside the allowed range ({current}, {limit}] (step {HPA_MAX_STEP}, ceiling {HPA_MAX_CEILING})"
     return None
 
 

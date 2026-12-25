@@ -1,4 +1,4 @@
-# oncall-agent - session 5b: skip repeat notifications of the same alert. session 5: robust evidence (exporter pod labels, event ages, unhealthy pods). session 4: + fix proposals as GitHub PRs (pr.py). session 3: + diagnosis (brain.py). session 2: on every FIRING alert, collect read-only evidence
+# oncall-agent - session 5c: HPA raises limited to +2 per PR. session 5b: skip repeat notifications of the same alert. session 5: robust evidence (exporter pod labels, event ages, unhealthy pods). session 4: + fix proposals as GitHub PRs (pr.py). session 3: + diagnosis (brain.py). session 2: on every FIRING alert, collect read-only evidence
 # (Kubernetes + Prometheus), redact anything secret-looking, and keep the bundle.
 import json
 import logging
