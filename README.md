@@ -16,6 +16,12 @@ A production-style Kubernetes platform built from scratch on a local **kind** cl
 | **GitOps with self-heal** | Manual `kubectl scale` drift reverted by ArgoCD within seconds; deploys happen only via `git push` |
 | **Data survives pod loss and full reinstall** | Postgres StatefulSet + PersistentVolumeClaim |
 
+## AI on-call agent
+
+The platform also runs **[oncall-agent](agent/README.md)**: when an alert fires, it collects read-only evidence,
+asks Claude (AWS Bedrock) for a diagnosis, checks it against guardrails in code, and opens a **fix PR** that a
+human reviews and ArgoCD deploys. Bad deploy → fix PR in ~15 s, zero downtime.
+
 ## Screenshots
 
 **The app, served through the Gateway at `localhost:8090`**
@@ -100,7 +106,8 @@ web/                    nginx static frontend + Dockerfile
 charts/incident-board/  Helm chart (API, web, Postgres, HTTPRoute, HPA)
 argocd/                 ArgoCD Application (GitOps entry point)
 platform/               Traefik, monitoring values, Grafana route
-tools/                  In-cluster load test Job
+agent/                  AI on-call agent (FastAPI + Claude on Bedrock), see agent/README.md
+tools/                  In-cluster load test Job + crash-loop test scenario
 k8s/app/                Namespace
 kind-config.yaml        Local cluster definition
 ```
