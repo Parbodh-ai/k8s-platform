@@ -1,5 +1,7 @@
 # Kubernetes Platform: Incident Board (GitOps, Autoscaling, Observability)
 
+![CI](https://github.com/Parbodh-ai/k8s-platform/actions/workflows/ci.yml/badge.svg)
+
 A production-style Kubernetes platform built from scratch on a local **kind** cluster: a 3-tier app
 (nginx web, FastAPI API, Postgres) deployed with **Helm**, delivered by **ArgoCD (GitOps)**, exposed via the
 **Kubernetes Gateway API (Traefik)**, autoscaled with **HPA**, and monitored with **Prometheus + Grafana**.
@@ -63,6 +65,7 @@ flowchart TB
 | Networking | Gateway API v1.7.0 + Traefik, host- and path-based HTTPRoutes |
 | Scaling | HorizontalPodAutoscaler (autoscaling/v2) + metrics-server |
 | Observability | kube-prometheus-stack (Prometheus, Grafana, Alertmanager) |
+| CI | GitHub Actions: gitleaks secret scan, `helm lint` + kubeconform schema validation, ruff, image build + Trivy vulnerability scan |
 | Security basics | Secrets created out-of-band (never in Git), non-root API container, XSS-safe frontend rendering |
 
 ## Real problems I hit and fixed
@@ -78,7 +81,9 @@ flowchart TB
    one hostname per app.
 5. **Throughput bottleneck.** A load test showed ~33 req/s with pods at max. Grafana showed CPU spent on
    per-request DB connections. Fix: connection pooling -> **19x throughput** (approx. 4x less CPU per request).
-6. **Right-sizing.** Monitoring showed the API over-requested CPU (~20x at idle) while Postgres was
+6. **CI caught a hidden-bug risk.** The first CI run failed on ruff's `BLE001`: the readiness check caught *every* exception, so a code bug would have looked like "database not ready". Fix: catch only database errors, and pin tool versions in CI so a new linter release can't break the build unexpectedly.
+7. **CI blocked a vulnerable base image.** Trivy found 3 CRITICAL, fixable CVEs (OpenSSL and brotli) in the web image: its `nginx:1.27-alpine` base sat on Alpine 3.21, which no longer gets security updates. Fix: move to the maintained `nginx:stable-alpine` base and apply the latest OS patches during the build.
+8. **Right-sizing.** Monitoring showed the API over-requested CPU (~20x at idle) while Postgres was
    under-requested under load (~190% of its request).
 
 ## Load test method
@@ -104,8 +109,8 @@ kind-config.yaml        Local cluster definition
 
 ```bash
 kind create cluster --config kind-config.yaml
-docker build --provenance=false -t incident-api:v3 api && kind load docker-image incident-api:v3 --name platform
-docker build --provenance=false -t incident-web:v2 web && kind load docker-image incident-web:v2 --name platform
+docker build --provenance=false -t incident-api:v4 api && kind load docker-image incident-api:v4 --name platform
+docker build --provenance=false -t incident-web:v3 web && kind load docker-image incident-web:v3 --name platform
 
 kubectl apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
 helm install traefik traefik/traefik -n traefik --create-namespace -f platform/traefik-values.yaml
@@ -122,7 +127,8 @@ kubectl apply -f argocd/incident-board.yaml
 ## What I would add next
 
 - Secrets via External Secrets or Sealed Secrets instead of manual creation
-- CI pipeline to build/scan images and bump chart values automatically (GitHub Actions)
+- Push images to a registry from CI and bump chart image tags automatically (no manual `kind load`)
+- Pin base images by digest and let Renovate/Dependabot propose updates, so builds are reproducible and still patched
 - TLS on the Gateway, NetworkPolicies, Pod Security Standards
 - Proper load testing with latency percentiles (k6)
 - Deploy the same chart to a managed cluster (EKS/AKS)
