@@ -4,7 +4,8 @@ import os
 import socket
 
 from fastapi import FastAPI, HTTPException
-from psycopg_pool import ConnectionPool
+from psycopg import Error as DBError
+from psycopg_pool import ConnectionPool, PoolTimeout
 from pydantic import BaseModel
 
 DSN = (
@@ -52,8 +53,8 @@ def readyz():
         with db() as conn:
             conn.execute(SCHEMA)
         return {"status": "ready", "pod": POD}
-    except Exception:
-        raise HTTPException(status_code=503, detail="database not ready")
+    except (DBError, PoolTimeout) as err:  # only DB problems mean "not ready"
+        raise HTTPException(status_code=503, detail="database not ready") from err
 
 
 @app.get("/api/incidents")
@@ -81,3 +82,4 @@ def create_incident(item: IncidentIn):
             (item.title, item.severity),
         ).fetchone()[0]
     return {"id": new_id, "pod": POD}
+

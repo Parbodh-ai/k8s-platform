@@ -1,7 +1,7 @@
 # All the "blanks" of the recipe book. Change values here, not in templates.
 api:
   image: incident-api
-  tag: v3
+  tag: v4
   replicas: 3              # used only when autoscaling is disabled
   autoscaling:
     enabled: true
@@ -37,4 +37,5 @@ gateway:
   sectionName: web
   hostnames:
     - localhost
+
 
