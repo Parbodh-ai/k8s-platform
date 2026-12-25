@@ -18,10 +18,14 @@ spec:
       labels:
         app: oncall-agent
     spec:
+      serviceAccountName: oncall-agent      # the read-only identity from rbac.yaml
       containers:
         - name: agent
-          image: oncall-agent:v1
+          image: oncall-agent:v2
           imagePullPolicy: IfNotPresent
+          env:
+            - name: PROM_URL
+              value: http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090
           ports:
             - containerPort: 8000
           readinessProbe:
@@ -29,11 +33,11 @@ spec:
             periodSeconds: 5
           livenessProbe:
             httpGet: { path: /healthz, port: 8000 }
-            initialDelaySeconds: 5
+            initialDelaySeconds: 10
             periodSeconds: 10
           resources:
-            requests: { cpu: 20m, memory: 64Mi }
-            limits:   { cpu: 200m, memory: 256Mi }
+            requests: { cpu: 20m, memory: 96Mi }
+            limits:   { cpu: 300m, memory: 256Mi }
 ---
 apiVersion: v1
 kind: Service
