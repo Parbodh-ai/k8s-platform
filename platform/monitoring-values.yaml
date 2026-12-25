@@ -24,3 +24,24 @@ grafana:
     existingSecret: grafana-admin   # password comes from the Secret, not from Git
     userKey: admin-user
     passwordKey: admin-password
+
+alertmanager:
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      receiver: "null"                 # default: drop (e.g. the always-on Watchdog alert)
+      group_by: ["alertname", "namespace"]
+      group_wait: 10s
+      group_interval: 1m
+      repeat_interval: 1h
+      routes:
+        - receiver: oncall-agent       # alerts from our app go to the agent
+          matchers:
+            - 'namespace="incident"'
+    receivers:
+      - name: "null"
+      - name: oncall-agent
+        webhook_configs:
+          - url: http://oncall-agent.agent.svc.cluster.local/alerts
+            send_resolved: true        # also tell the agent when it's fixed

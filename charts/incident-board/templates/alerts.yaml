@@ -1,0 +1,47 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: incident-board-alerts
+  namespace: {{ .Release.Namespace }}
+  labels:
+    release: monitoring   # kube-prometheus-stack only loads rules that carry this label
+    {{- include "ib.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: incident-board
+      rules:
+        - alert: PodImagePullFailing
+          expr: max by (namespace, pod, container) (kube_pod_container_status_waiting_reason{namespace="{{ .Release.Namespace }}", reason=~"ErrImagePull|ImagePullBackOff"}) > 0
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod {{`{{ $labels.pod }}`}} cannot pull its image"
+        - alert: PodCrashLooping
+          expr: max by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total{namespace="{{ .Release.Namespace }}"}[5m])) > 2
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod {{`{{ $labels.pod }}`}} keeps restarting"
+        - alert: DeploymentReplicasUnavailable
+          expr: kube_deployment_status_replicas_unavailable{namespace="{{ .Release.Namespace }}"} > 0
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Deployment {{`{{ $labels.deployment }}`}} has unavailable pods"
+        - alert: PostgresNotReady
+          expr: kube_statefulset_status_replicas_ready{namespace="{{ .Release.Namespace }}", statefulset="postgres"} < 1
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Postgres has no ready pod"
+        - alert: ApiAtMaxReplicas
+          expr: kube_horizontalpodautoscaler_status_current_replicas{namespace="{{ .Release.Namespace }}"} >= kube_horizontalpodautoscaler_spec_max_replicas{namespace="{{ .Release.Namespace }}"}
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "HPA {{`{{ $labels.horizontalpodautoscaler }}`}} is at max replicas"

@@ -1,0 +1,48 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agent
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oncall-agent
+  namespace: agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oncall-agent
+  template:
+    metadata:
+      labels:
+        app: oncall-agent
+    spec:
+      containers:
+        - name: agent
+          image: oncall-agent:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits:   { cpu: 200m, memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oncall-agent
+  namespace: agent
+spec:
+  selector:
+    app: oncall-agent
+  ports:
+    - port: 80
+      targetPort: 8000
